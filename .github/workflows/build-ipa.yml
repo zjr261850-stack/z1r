@@ -1,0 +1,73 @@
+name: Build Unsigned iOS IPA
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-ipa:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Download prebuilt IDevice.xcframework (v0.1.68)
+        run: |
+          mkdir -p Frameworks tmp_idevice
+          curl -fSL -o tmp_idevice/idevice.zip \
+            "https://github.com/jkcoxson/idevice/releases/download/v0.1.68/idevice-xcframework-v0.1.68.zip"
+          unzip -q tmp_idevice/idevice.zip -d tmp_idevice/extracted
+          XCFW=$(find tmp_idevice/extracted -maxdepth 4 -type d -name "IDevice.xcframework" | head -n 1)
+          if [ -z "$XCFW" ]; then
+            echo "ERROR: IDevice.xcframework not found in zip!"
+            find tmp_idevice/extracted -maxdepth 4
+            exit 1
+          fi
+          cp -R "$XCFW" Frameworks/IDevice.xcframework
+          rm -rf tmp_idevice
+          ls -la Frameworks/IDevice.xcframework
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build QuickLoc.app (Release, iphoneos, unsigned)
+        run: |
+          xcodebuild \
+            -project QuickLoc.xcodeproj \
+            -scheme QuickLoc \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            AD_HOC_CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package QuickLoc-unsigned.ipa
+        run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/QuickLoc.app"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "ERROR: Built app not found at $APP_PATH"
+            exit 1
+          fi
+          rm -rf Payload QuickLoc-unsigned.ipa
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          zip -qry QuickLoc-unsigned.ipa Payload
+          ls -lh QuickLoc-unsigned.ipa
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: QuickLoc-unsigned-ipa
+          path: QuickLoc-unsigned.ipa
+          retention-days: 30

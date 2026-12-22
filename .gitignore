@@ -1,0 +1,19 @@
+# Build artifacts
+build/
+Payload/
+*.ipa
+*.xcodeproj/
+Frameworks/
+tmp_idevice/
+
+# Sensitive user pairing files (never commit!)
+tools/output/
+*.plist.bak
+pairingfile*.plist
+*.mobiledevicepairing
+
+# OS / IDE / Python cache
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc
